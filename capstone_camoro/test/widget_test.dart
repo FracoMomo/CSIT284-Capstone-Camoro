@@ -5,6 +5,7 @@ import 'package:capstone_camoro/main.dart';
 import 'package:capstone_camoro/models/announcement.dart';
 import 'package:capstone_camoro/models/user_role.dart';
 import 'package:capstone_camoro/data/announcement_store.dart';
+import 'package:capstone_camoro/data/notification_preferences.dart';
 import 'package:capstone_camoro/screens/announcements_screen.dart';
 import 'package:capstone_camoro/screens/announcement_details_screen.dart';
 
@@ -228,6 +229,7 @@ void main() {
         MaterialApp(
           home: AnnouncementsScreen(
             store: store,
+            notificationPreferences: NotificationPreferences(),
             role: UserRole.student,
             onLogout: () {},
           ),

@@ -47,9 +47,23 @@ Future<bool> changeAnnouncementArchive(
     ),
   );
   if (!context.mounted || confirmed != true) return false;
-  final changed = restoring
-      ? store.restore(announcement.id)
-      : store.archive(announcement.id);
+  bool changed;
+  try {
+    changed = store.usesFirebase
+        ? await (restoring
+              ? store.restoreRemote(announcement.id)
+              : store.archiveRemote(announcement.id))
+        : (restoring
+              ? store.restore(announcement.id)
+              : store.archive(announcement.id));
+  } catch (error) {
+    if (!context.mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not update announcement: $error')),
+    );
+    return false;
+  }
+  if (!context.mounted) return false;
   if (!changed) return false;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -119,7 +133,20 @@ Future<bool> deleteAnnouncement(
     ),
   );
   if (!context.mounted || confirmed != true) return false;
-  store.delete(announcement.id);
+  try {
+    if (store.usesFirebase) {
+      await store.deleteRemote(announcement.id);
+    } else {
+      store.delete(announcement.id);
+    }
+  } catch (error) {
+    if (!context.mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not delete announcement: $error')),
+    );
+    return false;
+  }
+  if (!context.mounted) return false;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(const SnackBar(content: Text('Announcement deleted.')));

@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
 
 import '../data/announcement_store.dart';
+import '../data/notification_preferences.dart';
 import '../models/announcement.dart';
 import '../models/user_role.dart';
 import '../widgets/announcement_metadata.dart';
 import 'announcement_actions.dart';
 import 'announcement_details_screen.dart';
+import 'notification_center_screen.dart';
 
 class AnnouncementsScreen extends StatefulWidget {
   const AnnouncementsScreen({
     super.key,
     required this.store,
+    required this.notificationPreferences,
     required this.role,
     required this.onLogout,
   });
 
   final AnnouncementStore store;
+  final NotificationPreferences notificationPreferences;
   final UserRole role;
   final VoidCallback onLogout;
 
@@ -57,6 +61,22 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 'Account',
               ][_tab],
             ),
+            actions: !_isAdmin && _tab == 0
+                ? [
+                    IconButton(
+                      tooltip: 'Notification center',
+                      icon: const Icon(Icons.notifications_outlined),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (context) => NotificationCenterScreen(
+                            store: widget.store,
+                            preferences: widget.notificationPreferences,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]
+                : null,
           ),
           body: SafeArea(
             child: Row(
@@ -101,6 +121,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         ),
                       _AccountScreen(
                         role: widget.role,
+                        notificationPreferences: widget.notificationPreferences,
                         onLogout: widget.onLogout,
                       ),
                     ],
@@ -468,10 +489,11 @@ class _AnnouncementCard extends StatelessWidget {
                       onPressed: () {
                         final wasSaved = store.isSaved(announcement.id);
                         store.toggleSaved(announcement.id);
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
+                        final messenger = ScaffoldMessenger.of(context)
+                          ..removeCurrentSnackBar()
                           ..showSnackBar(
                             SnackBar(
+                              duration: const Duration(seconds: 3),
                               content: Text(
                                 wasSaved
                                     ? 'Removed from saved announcements.'
@@ -484,6 +506,9 @@ class _AnnouncementCard extends StatelessWidget {
                               ),
                             ),
                           );
+                        Future<void>.delayed(const Duration(seconds: 3), () {
+                          if (messenger.mounted) messenger.removeCurrentSnackBar();
+                        });
                       },
                     ),
                 ],
@@ -523,9 +548,14 @@ class _AnnouncementCard extends StatelessWidget {
 }
 
 class _AccountScreen extends StatelessWidget {
-  const _AccountScreen({required this.role, required this.onLogout});
+  const _AccountScreen({
+    required this.role,
+    required this.notificationPreferences,
+    required this.onLogout,
+  });
 
   final UserRole role;
+  final NotificationPreferences notificationPreferences;
   final VoidCallback onLogout;
 
   @override
@@ -556,6 +586,55 @@ class _AccountScreen extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             const Divider(),
+            if (role == UserRole.student) ...[
+              const SizedBox(height: 20),
+              Text('In-app notifications', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(
+                'Choose which school announcements appear in your notification center.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: notificationPreferences,
+                builder: (context, child) => Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Turn on notifications'),
+                      subtitle: const Text(
+                        'Notifications appear only in this app.',
+                      ),
+                      value: notificationPreferences.enabled,
+                      onChanged: notificationPreferences.setEnabled,
+                    ),
+                    for (final audience in AnnouncementAudience.values)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(audience.label),
+                        subtitle: audience == AnnouncementAudience.everyone
+                            ? null
+                            : Text(audience.fullName),
+                        value: audience == AnnouncementAudience.everyone
+                            ? AnnouncementAudience.values
+                                  .where(
+                                    (item) =>
+                                        item != AnnouncementAudience.everyone,
+                                  )
+                                  .every(notificationPreferences.isSelected)
+                            : notificationPreferences.isSelected(audience),
+                        onChanged: notificationPreferences.enabled
+                            ? (value) => notificationPreferences.setAudience(
+                                audience,
+                                value,
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(),
+            ],
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.badge_outlined),

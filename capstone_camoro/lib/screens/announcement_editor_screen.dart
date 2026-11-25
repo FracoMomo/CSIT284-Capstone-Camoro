@@ -26,6 +26,7 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
   late bool _schedule;
   DateTime? _scheduledFor;
   bool _allowPop = false;
+  bool _saving = false;
 
   bool get _editing => widget.announcement != null;
   bool get _hasChanges =>
@@ -88,38 +89,58 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
     });
   }
 
-  void _save() {
-    if (_allowPop) return;
+  Future<void> _save() async {
+    if (_allowPop || _saving) return;
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    Announcement? saved;
-    if (_editing) {
-      final updated = widget.store.update(
-        id: widget.announcement!.id,
-        title: _title.text,
-        description: _description.text,
-        audience: _audience,
-        scheduledFor: _schedule ? _scheduledFor : null,
-      );
-      if (!updated) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This announcement no longer exists.')),
+    setState(() => _saving = true);
+    try {
+      final Announcement saved;
+      if (_editing) {
+        final updated = widget.store.usesFirebase
+            ? await widget.store.updateRemote(
+                id: widget.announcement!.id,
+                title: _title.text,
+                description: _description.text,
+                audience: _audience,
+                scheduledFor: _schedule ? _scheduledFor : null,
+              )
+            : widget.store.update(
+          id: widget.announcement!.id,
+          title: _title.text,
+          description: _description.text,
+          audience: _audience,
+          scheduledFor: _schedule ? _scheduledFor : null,
         );
-        return;
+        if (!updated) {
+          throw StateError('This announcement no longer exists.');
+        }
+        saved = widget.store.find(widget.announcement!.id)!;
+      } else {
+        saved = widget.store.usesFirebase
+            ? await widget.store.createRemote(
+                title: _title.text,
+                description: _description.text,
+                audience: _audience,
+                scheduledFor: _schedule ? _scheduledFor : null,
+              )
+            : widget.store.create(
+                title: _title.text,
+                description: _description.text,
+                audience: _audience,
+                scheduledFor: _schedule ? _scheduledFor : null,
+              );
       }
-      saved = widget.store.find(widget.announcement!.id);
-    } else {
-      saved = widget.store.create(
-        title: _title.text,
-        description: _description.text,
-        audience: _audience,
-        scheduledFor: _schedule ? _scheduledFor : null,
+      if (!mounted) return;
+      setState(() => _allowPop = true);
+      Navigator.pop(context, saved);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save announcement: $error')),
       );
     }
-    setState(() => _allowPop = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.pop(context, saved);
-    });
   }
 
   Future<void> _pickSchedule() async {
@@ -330,7 +351,7 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
                       ),
                       const SizedBox(height: 16),
                       FilledButton.icon(
-                        onPressed: _save,
+                        onPressed: _saving ? null : _save,
                         icon: Icon(
                           _schedule
                               ? Icons.schedule
@@ -341,7 +362,9 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
                         label: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
-                            _schedule
+                            _saving
+                                ? 'Saving...'
+                                : _schedule
                                 ? (_editing
                                       ? 'Save schedule'
                                       : 'Schedule announcement')
