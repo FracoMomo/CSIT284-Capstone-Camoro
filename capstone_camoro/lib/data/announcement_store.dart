@@ -13,7 +13,8 @@ class AnnouncementStore extends ChangeNotifier {
     DateTime Function()? now,
     bool loadFromFirebase = false,
   }) : _announcements = [
-         ...(initialAnnouncements ?? (loadFromFirebase ? const [] : dummyAnnouncements)),
+         ...(initialAnnouncements ??
+             (loadFromFirebase ? const [] : dummyAnnouncements)),
        ],
        _now = now ?? DateTime.now,
        _api = api ?? AnnouncementApi() {
@@ -30,6 +31,8 @@ class AnnouncementStore extends ChangeNotifier {
 
   final List<Announcement> _announcements;
   final Set<int> _savedIds = {};
+  final Set<int> _readNotificationIds = {};
+  final Set<int> _clearedNotificationIds = {};
   final DateTime Function() _now;
   final AnnouncementApi _api;
   late final bool _useFirebase;
@@ -59,6 +62,62 @@ class AnnouncementStore extends ChangeNotifier {
         ..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
   int get savedCount =>
       publishedAnnouncements.where((post) => isSaved(post.id)).length;
+
+  bool isNotificationRead(int id) => _readNotificationIds.contains(id);
+  bool isNotificationCleared(int id) => _clearedNotificationIds.contains(id);
+
+  int unreadNotificationCount(bool Function(AnnouncementAudience) receives) {
+    return publishedAnnouncements
+        .where(
+          (post) =>
+              receives(post.audience) &&
+              !isNotificationCleared(post.id) &&
+              !isNotificationRead(post.id),
+        )
+        .length;
+  }
+
+  void markNotificationAsRead(int id) {
+    final post = find(id);
+    if (post == null || post.isScheduled || post.isArchived) return;
+    if (_readNotificationIds.add(id)) {
+      notifyListeners();
+    }
+  }
+
+  void markAllNotificationsAsRead([Iterable<int>? ids]) {
+    final targetIds =
+        ids ??
+        publishedAnnouncements
+            .where((post) => !isNotificationCleared(post.id))
+            .map((post) => post.id);
+    var changed = false;
+    for (final id in targetIds) {
+      if (_readNotificationIds.add(id)) {
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  void clearReadNotifications([Iterable<int>? ids]) {
+    final targetIds =
+        ids ??
+        publishedAnnouncements
+            .where(
+              (post) =>
+                  !isNotificationCleared(post.id) &&
+                  isNotificationRead(post.id),
+            )
+            .map((post) => post.id);
+    var changed = false;
+    for (final id in targetIds) {
+      if (isNotificationRead(id) && _clearedNotificationIds.add(id)) {
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
 
   Future<void> load() async {
     _loading = true;
@@ -151,7 +210,11 @@ class AnnouncementStore extends ChangeNotifier {
     );
     await _api.updateAnnouncement(updated);
     _announcements[index] = updated;
-    if (scheduledFor != null) _savedIds.remove(id);
+    if (scheduledFor != null) {
+      _savedIds.remove(id);
+      _readNotificationIds.remove(id);
+      _clearedNotificationIds.remove(id);
+    }
     _scheduleNextPublication();
     notifyListeners();
     return true;
@@ -163,6 +226,8 @@ class AnnouncementStore extends ChangeNotifier {
     await _api.deleteAnnouncement(post.firebaseKey ?? '$id');
     _announcements.removeWhere((item) => item.id == id);
     _savedIds.remove(id);
+    _readNotificationIds.remove(id);
+    _clearedNotificationIds.remove(id);
     _scheduleNextPublication();
     notifyListeners();
   }
@@ -221,7 +286,11 @@ class AnnouncementStore extends ChangeNotifier {
           ? _now()
           : previous.publishedAt ?? previous.createdAt,
     );
-    if (scheduledFor != null) _savedIds.remove(id);
+    if (scheduledFor != null) {
+      _savedIds.remove(id);
+      _readNotificationIds.remove(id);
+      _clearedNotificationIds.remove(id);
+    }
     _scheduleNextPublication();
     notifyListeners();
     return true;
@@ -230,6 +299,8 @@ class AnnouncementStore extends ChangeNotifier {
   void delete(int id) {
     _announcements.removeWhere((post) => post.id == id);
     _savedIds.remove(id);
+    _readNotificationIds.remove(id);
+    _clearedNotificationIds.remove(id);
     _scheduleNextPublication();
     notifyListeners();
   }
@@ -251,7 +322,8 @@ class AnnouncementStore extends ChangeNotifier {
       createdAt: previous.createdAt,
       updatedAt: previous.updatedAt,
       publishedAt: archive
-          ? previous.publishedAt ?? (previous.isScheduled ? null : previous.createdAt)
+          ? previous.publishedAt ??
+                (previous.isScheduled ? null : previous.createdAt)
           : previous.publishedAt ?? _now(),
       archivedAt: archive ? _now() : null,
     );

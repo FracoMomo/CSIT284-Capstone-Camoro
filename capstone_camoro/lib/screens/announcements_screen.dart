@@ -63,17 +63,33 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
             ),
             actions: !_isAdmin && _tab == 0
                 ? [
-                    IconButton(
-                      tooltip: 'Notification center',
-                      icon: const Icon(Icons.notifications_outlined),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (context) => NotificationCenterScreen(
-                            store: widget.store,
-                            preferences: widget.notificationPreferences,
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        widget.store,
+                        widget.notificationPreferences,
+                      ]),
+                      builder: (context, child) {
+                        final unreadCount = widget.store
+                            .unreadNotificationCount(
+                              widget.notificationPreferences.receives,
+                            );
+                        return IconButton(
+                          tooltip: 'Notification center',
+                          icon: Badge(
+                            isLabelVisible: unreadCount > 0,
+                            label: Text('$unreadCount'),
+                            child: const Icon(Icons.notifications_outlined),
                           ),
-                        ),
-                      ),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) => NotificationCenterScreen(
+                                store: widget.store,
+                                preferences: widget.notificationPreferences,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ]
                 : null,
@@ -436,15 +452,20 @@ class _AnnouncementCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => AnnouncementDetailsScreen(
-              store: store,
-              announcementId: announcement.id,
-              isAdmin: isAdmin,
+        onTap: () {
+          if (!isAdmin) {
+            store.markNotificationAsRead(announcement.id);
+          }
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (context) => AnnouncementDetailsScreen(
+                store: store,
+                announcementId: announcement.id,
+                isAdmin: isAdmin,
+              ),
             ),
-          ),
-        ),
+          );
+        },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
           child: Column(
