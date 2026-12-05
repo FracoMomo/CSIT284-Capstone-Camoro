@@ -1,6 +1,6 @@
-import '../models/announcement.dart';
+import 'package:capstone_camoro/models/announcement.dart';
 
-final dummyAnnouncements = <Announcement>[
+const sampleAnnouncements = <Announcement>[
   Announcement(
     id: 1,
     createdAt: DateTime(2026, 11, 10, 9),

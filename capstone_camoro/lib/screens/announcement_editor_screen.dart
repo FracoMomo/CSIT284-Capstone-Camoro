@@ -97,15 +97,7 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
     try {
       final Announcement saved;
       if (_editing) {
-        final updated = widget.store.usesFirebase
-            ? await widget.store.updateRemote(
-                id: widget.announcement!.id,
-                title: _title.text,
-                description: _description.text,
-                audience: _audience,
-                scheduledFor: _schedule ? _scheduledFor : null,
-              )
-            : widget.store.update(
+        final updated = await widget.store.updateRemote(
           id: widget.announcement!.id,
           title: _title.text,
           description: _description.text,
@@ -117,19 +109,12 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
         }
         saved = widget.store.find(widget.announcement!.id)!;
       } else {
-        saved = widget.store.usesFirebase
-            ? await widget.store.createRemote(
-                title: _title.text,
-                description: _description.text,
-                audience: _audience,
-                scheduledFor: _schedule ? _scheduledFor : null,
-              )
-            : widget.store.create(
-                title: _title.text,
-                description: _description.text,
-                audience: _audience,
-                scheduledFor: _schedule ? _scheduledFor : null,
-              );
+        saved = await widget.store.createRemote(
+          title: _title.text,
+          description: _description.text,
+          audience: _audience,
+          scheduledFor: _schedule ? _scheduledFor : null,
+        );
       }
       if (!mounted) return;
       setState(() => _allowPop = true);
@@ -345,7 +330,7 @@ class _AnnouncementEditorScreenState extends State<AnnouncementEditorScreen> {
                       ],
                       Text(
                         _schedule
-                            ? 'Hidden from students until the scheduled time. In demo mode, keep the app open for it to publish.'
+                            ? 'Hidden from students until the scheduled time.'
                             : 'Visible to students as soon as you ${_editing ? 'save' : 'publish'}.',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),

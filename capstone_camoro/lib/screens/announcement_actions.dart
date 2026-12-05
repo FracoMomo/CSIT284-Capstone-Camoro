@@ -49,13 +49,9 @@ Future<bool> changeAnnouncementArchive(
   if (!context.mounted || confirmed != true) return false;
   bool changed;
   try {
-    changed = store.usesFirebase
-        ? await (restoring
-              ? store.restoreRemote(announcement.id)
-              : store.archiveRemote(announcement.id))
-        : (restoring
-              ? store.restore(announcement.id)
-              : store.archive(announcement.id));
+    changed = await (restoring
+        ? store.restoreRemote(announcement.id)
+        : store.archiveRemote(announcement.id));
   } catch (error) {
     if (!context.mounted) return false;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -134,11 +130,7 @@ Future<bool> deleteAnnouncement(
   );
   if (!context.mounted || confirmed != true) return false;
   try {
-    if (store.usesFirebase) {
-      await store.deleteRemote(announcement.id);
-    } else {
-      store.delete(announcement.id);
-    }
+    await store.deleteRemote(announcement.id);
   } catch (error) {
     if (!context.mounted) return false;
     ScaffoldMessenger.of(context).showSnackBar(

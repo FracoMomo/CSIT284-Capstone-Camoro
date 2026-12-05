@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:capstone_camoro/main.dart';
+import 'fixtures/sample_announcements.dart';
+
+Widget createTestApp() => const MyApp(
+  initialAnnouncements: sampleAnnouncements,
+);
 import 'package:capstone_camoro/models/announcement.dart';
 import 'package:capstone_camoro/models/user_role.dart';
 import 'package:capstone_camoro/data/announcement_store.dart';
@@ -69,7 +74,7 @@ void main() {
     'archive and restore hide and restore posts for students and Saved',
     (tester) async {
       await phoneSize(tester);
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(createTestApp());
       await logIn(tester, 'student');
       await tester.tap(find.byTooltip('Bookmark announcement').first);
       await tester.pumpAndSettle();
@@ -139,7 +144,7 @@ void main() {
     tester,
   ) async {
     await phoneSize(tester);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(createTestApp());
     await logIn(tester, 'admin');
     expect(find.text('Create'), findsNothing);
     expect(find.byTooltip('Create announcement'), findsOneWidget);
@@ -249,7 +254,7 @@ void main() {
     tester,
   ) async {
     await phoneSize(tester);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(createTestApp());
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
     expect(find.text('Enter your username.'), findsOneWidget);
@@ -286,7 +291,7 @@ void main() {
     'student starts on For everyone, browses departments, and has no search',
     (tester) async {
       await phoneSize(tester);
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(createTestApp());
       await logIn(tester, 'student');
       expect(find.text('For everyone').first, findsOneWidget);
       expect(find.text('4 announcements · Newest first'), findsOneWidget);
@@ -317,7 +322,7 @@ void main() {
     tester,
   ) async {
     await phoneSize(tester);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(createTestApp());
     await logIn(tester, 'admin');
     await tester.tap(find.byTooltip('Create announcement'));
     await tester.pumpAndSettle();
@@ -403,7 +408,7 @@ void main() {
     'publishing a department post shows it in Manage and preserves the student default',
     (tester) async {
       await phoneSize(tester);
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(createTestApp());
       await logIn(tester, 'admin');
       await tester.tap(find.byTooltip('Create announcement'));
       await tester.pumpAndSettle();
@@ -444,7 +449,7 @@ void main() {
 
   testWidgets('back navigation protects unsaved announcements', (tester) async {
     await phoneSize(tester);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(createTestApp());
     await logIn(tester, 'admin');
     await tester.tap(find.byTooltip('Create announcement'));
     await tester.pumpAndSettle();
@@ -473,7 +478,7 @@ void main() {
     await phoneSize(tester, size: const Size(320, 640));
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(createTestApp());
     await logIn(tester, 'admin');
     expect(tester.takeException(), isNull);
     expect(find.byType(NavigationBar), findsOneWidget);

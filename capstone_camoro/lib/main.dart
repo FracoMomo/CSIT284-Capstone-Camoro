@@ -2,23 +2,29 @@ import 'package:flutter/material.dart';
 
 import 'data/announcement_store.dart';
 import 'data/notification_preferences.dart';
+import 'models/announcement.dart';
 import 'models/user_role.dart';
 import 'screens/announcements_screen.dart';
 import 'screens/login_screen.dart';
 
-void main() => runApp(const MyApp(loadFromFirebase: true));
+void main() => runApp(const MyApp());
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, this.loadFromFirebase = false});
+  const MyApp({
+    super.key,
+    this.initialAnnouncements,
+  });
 
-  final bool loadFromFirebase;
+  final List<Announcement>? initialAnnouncements;
 
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
-  late final _store = AnnouncementStore(loadFromFirebase: widget.loadFromFirebase);
+  late final _store = AnnouncementStore(
+    initialAnnouncements: widget.initialAnnouncements,
+  );
   final _notificationPreferences = NotificationPreferences();
   UserRole? _role;
 

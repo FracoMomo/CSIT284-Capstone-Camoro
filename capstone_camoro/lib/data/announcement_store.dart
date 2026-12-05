@@ -4,25 +4,21 @@ import 'package:flutter/foundation.dart';
 
 import '../models/announcement.dart';
 import 'announcement_api.dart';
-import 'dummy_announcements.dart';
 
 class AnnouncementStore extends ChangeNotifier {
   AnnouncementStore({
     List<Announcement>? initialAnnouncements,
     AnnouncementApi? api,
     DateTime Function()? now,
-    bool loadFromFirebase = false,
   }) : _announcements = [
-         ...(initialAnnouncements ??
-             (loadFromFirebase ? const [] : dummyAnnouncements)),
+         ...(initialAnnouncements ?? const []),
        ],
        _now = now ?? DateTime.now,
        _api = api ?? AnnouncementApi() {
-    _useFirebase = loadFromFirebase;
     _nextId =
         _announcements.fold(0, (max, post) => post.id > max ? post.id : max) +
         1;
-    if (loadFromFirebase) {
+    if (initialAnnouncements == null) {
       unawaited(load());
     } else {
       _scheduleNextPublication();
@@ -35,7 +31,6 @@ class AnnouncementStore extends ChangeNotifier {
   final Set<int> _clearedNotificationIds = {};
   final DateTime Function() _now;
   final AnnouncementApi _api;
-  late final bool _useFirebase;
   Timer? _publicationTimer;
   late int _nextId;
   bool _loading = false;
@@ -43,7 +38,6 @@ class AnnouncementStore extends ChangeNotifier {
 
   bool get isLoading => _loading;
   String? get loadError => _loadError;
-  bool get usesFirebase => _useFirebase;
 
   List<Announcement> get announcements {
     final sorted = [..._announcements]
@@ -164,15 +158,11 @@ class AnnouncementStore extends ChangeNotifier {
     DateTime? scheduledFor,
   }) async {
     _validateSchedule(scheduledFor);
-    final now = _now();
-    final draft = Announcement(
-      id: _nextId++,
-      title: title.trim(),
-      description: description.trim(),
+    final draft = _newAnnouncement(
+      title: title,
+      description: description,
       audience: audience,
-      createdAt: now,
       scheduledFor: scheduledFor,
-      publishedAt: scheduledFor == null ? now : null,
     );
     final key = await _api.createAnnouncement(draft);
     final saved = _copy(draft, firebaseKey: key);
@@ -193,28 +183,16 @@ class AnnouncementStore extends ChangeNotifier {
     if (index == -1 || _announcements[index].isArchived) return false;
     _validateSchedule(scheduledFor);
     final previous = _announcements[index];
-    final updated = Announcement(
-      id: id,
-      firebaseKey: previous.firebaseKey,
-      title: title.trim(),
-      description: description.trim(),
+    final updated = _editedAnnouncement(
+      previous,
+      title: title,
+      description: description,
       audience: audience,
-      createdAt: previous.createdAt,
-      updatedAt: _now(),
       scheduledFor: scheduledFor,
-      publishedAt: scheduledFor != null
-          ? null
-          : previous.isScheduled
-          ? _now()
-          : previous.publishedAt ?? previous.createdAt,
     );
     await _api.updateAnnouncement(updated);
     _announcements[index] = updated;
-    if (scheduledFor != null) {
-      _savedIds.remove(id);
-      _readNotificationIds.remove(id);
-      _clearedNotificationIds.remove(id);
-    }
+    if (scheduledFor != null) _clearPostState(id);
     _scheduleNextPublication();
     notifyListeners();
     return true;
@@ -225,9 +203,7 @@ class AnnouncementStore extends ChangeNotifier {
     if (post == null) return;
     await _api.deleteAnnouncement(post.firebaseKey ?? '$id');
     _announcements.removeWhere((item) => item.id == id);
-    _savedIds.remove(id);
-    _readNotificationIds.remove(id);
-    _clearedNotificationIds.remove(id);
+    _clearPostState(id);
     _scheduleNextPublication();
     notifyListeners();
   }
@@ -235,8 +211,8 @@ class AnnouncementStore extends ChangeNotifier {
   Future<bool> archiveRemote(int id) => _changeArchiveState(id, archive: true);
   Future<bool> restoreRemote(int id) => _changeArchiveState(id, archive: false);
 
-  // These local methods preserve the original demo-store API for existing tests.
-  // The admin interface uses the Remote variants above.
+  // Local helpers support store tests; the app uses the Remote methods above.
+  @visibleForTesting
   Announcement create({
     required String title,
     required String description,
@@ -244,15 +220,11 @@ class AnnouncementStore extends ChangeNotifier {
     DateTime? scheduledFor,
   }) {
     _validateSchedule(scheduledFor);
-    final now = _now();
-    final post = Announcement(
-      id: _nextId++,
-      title: title.trim(),
-      description: description.trim(),
+    final post = _newAnnouncement(
+      title: title,
+      description: description,
       audience: audience,
-      createdAt: now,
       scheduledFor: scheduledFor,
-      publishedAt: scheduledFor == null ? now : null,
     );
     _announcements.add(post);
     _scheduleNextPublication();
@@ -260,6 +232,7 @@ class AnnouncementStore extends ChangeNotifier {
     return post;
   }
 
+  @visibleForTesting
   bool update({
     required int id,
     required String title,
@@ -271,41 +244,31 @@ class AnnouncementStore extends ChangeNotifier {
     if (index == -1 || _announcements[index].isArchived) return false;
     _validateSchedule(scheduledFor);
     final previous = _announcements[index];
-    _announcements[index] = Announcement(
-      id: id,
-      firebaseKey: previous.firebaseKey,
-      title: title.trim(),
-      description: description.trim(),
+    _announcements[index] = _editedAnnouncement(
+      previous,
+      title: title,
+      description: description,
       audience: audience,
-      createdAt: previous.createdAt,
-      updatedAt: _now(),
       scheduledFor: scheduledFor,
-      publishedAt: scheduledFor != null
-          ? null
-          : previous.isScheduled
-          ? _now()
-          : previous.publishedAt ?? previous.createdAt,
     );
-    if (scheduledFor != null) {
-      _savedIds.remove(id);
-      _readNotificationIds.remove(id);
-      _clearedNotificationIds.remove(id);
-    }
+    if (scheduledFor != null) _clearPostState(id);
     _scheduleNextPublication();
     notifyListeners();
     return true;
   }
 
+  @visibleForTesting
   void delete(int id) {
     _announcements.removeWhere((post) => post.id == id);
-    _savedIds.remove(id);
-    _readNotificationIds.remove(id);
-    _clearedNotificationIds.remove(id);
+    _clearPostState(id);
     _scheduleNextPublication();
     notifyListeners();
   }
 
+  @visibleForTesting
   bool archive(int id) => _changeArchiveStateLocal(id, archive: true);
+
+  @visibleForTesting
   bool restore(int id) => _changeArchiveStateLocal(id, archive: false);
 
   bool _changeArchiveStateLocal(int id, {required bool archive}) {
@@ -313,19 +276,10 @@ class AnnouncementStore extends ChangeNotifier {
     if (index == -1) return false;
     final previous = _announcements[index];
     if (previous.isArchived == archive) return false;
-    _announcements[index] = Announcement(
-      id: previous.id,
-      firebaseKey: previous.firebaseKey,
-      title: previous.title,
-      description: previous.description,
-      audience: previous.audience,
-      createdAt: previous.createdAt,
-      updatedAt: previous.updatedAt,
-      publishedAt: archive
-          ? previous.publishedAt ??
-                (previous.isScheduled ? null : previous.createdAt)
-          : previous.publishedAt ?? _now(),
-      archivedAt: archive ? _now() : null,
+    _announcements[index] = _archivedAnnouncement(
+      previous,
+      archive: archive,
+      updateTimestamp: false,
     );
     _scheduleNextPublication();
     notifyListeners();
@@ -337,19 +291,10 @@ class AnnouncementStore extends ChangeNotifier {
     if (index == -1) return false;
     final previous = _announcements[index];
     if (previous.isArchived == archive) return false;
-    final updated = Announcement(
-      id: previous.id,
-      firebaseKey: previous.firebaseKey,
-      title: previous.title,
-      description: previous.description,
-      audience: previous.audience,
-      createdAt: previous.createdAt,
-      updatedAt: _now(),
-      publishedAt: archive
-          ? previous.publishedAt ??
-                (previous.isScheduled ? null : previous.createdAt)
-          : previous.publishedAt ?? _now(),
-      archivedAt: archive ? _now() : null,
+    final updated = _archivedAnnouncement(
+      previous,
+      archive: archive,
+      updateTimestamp: true,
     );
     await _api.updateAnnouncement(updated);
     _announcements[index] = updated;
@@ -362,6 +307,77 @@ class AnnouncementStore extends ChangeNotifier {
     if (scheduledFor != null && !scheduledFor.isAfter(_now())) {
       throw ArgumentError('Choose a future date and time.');
     }
+  }
+
+  Announcement _newAnnouncement({
+    required String title,
+    required String description,
+    required AnnouncementAudience audience,
+    DateTime? scheduledFor,
+  }) {
+    final now = _now();
+    return Announcement(
+      id: _nextId++,
+      title: title.trim(),
+      description: description.trim(),
+      audience: audience,
+      createdAt: now,
+      scheduledFor: scheduledFor,
+      publishedAt: scheduledFor == null ? now : null,
+    );
+  }
+
+  Announcement _editedAnnouncement(
+    Announcement previous, {
+    required String title,
+    required String description,
+    required AnnouncementAudience audience,
+    DateTime? scheduledFor,
+  }) {
+    final now = _now();
+    return Announcement(
+      id: previous.id,
+      firebaseKey: previous.firebaseKey,
+      title: title.trim(),
+      description: description.trim(),
+      audience: audience,
+      createdAt: previous.createdAt,
+      updatedAt: now,
+      scheduledFor: scheduledFor,
+      publishedAt: scheduledFor != null
+          ? null
+          : previous.isScheduled
+          ? now
+          : previous.publishedAt ?? previous.createdAt,
+    );
+  }
+
+  Announcement _archivedAnnouncement(
+    Announcement previous, {
+    required bool archive,
+    required bool updateTimestamp,
+  }) {
+    final now = _now();
+    return Announcement(
+      id: previous.id,
+      firebaseKey: previous.firebaseKey,
+      title: previous.title,
+      description: previous.description,
+      audience: previous.audience,
+      createdAt: previous.createdAt,
+      updatedAt: updateTimestamp ? now : previous.updatedAt,
+      publishedAt: archive
+          ? previous.publishedAt ??
+                (previous.isScheduled ? null : previous.createdAt)
+          : previous.publishedAt ?? now,
+      archivedAt: archive ? now : null,
+    );
+  }
+
+  void _clearPostState(int id) {
+    _savedIds.remove(id);
+    _readNotificationIds.remove(id);
+    _clearedNotificationIds.remove(id);
   }
 
   Future<void> _publishDue() async {

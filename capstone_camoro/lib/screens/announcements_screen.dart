@@ -279,6 +279,7 @@ class _AnnouncementFeedState extends State<_AnnouncementFeed> {
             )
             .toList();
         final noSavedPosts = widget.savedOnly && widget.store.savedCount == 0;
+        final loadError = widget.store.loadError;
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -366,6 +367,43 @@ class _AnnouncementFeedState extends State<_AnnouncementFeed> {
                   );
                 }
                 if (posts.isEmpty) {
+                  if (widget.store.isLoading) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (loadError != null) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 40,
+                        horizontal: 16,
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_outlined,
+                            size: 40,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Could not load announcements',
+                            style: Theme.of(context).textTheme.titleMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(loadError, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: widget.store.load,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.symmetric(
                       vertical: 40,
@@ -662,15 +700,6 @@ class _AccountScreen extends StatelessWidget {
               title: const Text('Role'),
               subtitle: Text(role.label),
             ),
-            const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.info_outline),
-              title: Text('Demo mode'),
-              subtitle: Text(
-                'Changes and bookmarks stay while the app is open. Restarting the app resets the sample data.',
-              ),
-            ),
-            const Divider(),
             const SizedBox(height: 20),
             Align(
               alignment: Alignment.centerLeft,
